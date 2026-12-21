@@ -104,6 +104,16 @@ msgid "SHA256 fingerprint of remote device certificate is: %1\n"
 msgstr ""
 "L'empreinte « SHA256 » du certificat de votre appareil distant est : %1\n"
 
+#: device.cpp:463
+#, kde-format
+msgid "Protocol version: %1\n"
+msgstr "Version du protocole : %1\n"
+
+#: backends/pairinghandler.cpp:60
+#, kde-format
+msgid "Device clocks are out of sync"
+msgstr "Les horloges des appareils ne sont pas synchronisées"
+
 #: filetransferjob.cpp:53
 #, kde-format
 msgid "Filename already present"

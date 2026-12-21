@@ -156,6 +156,11 @@ public:
         return DeviceDbusInterface::encryptionInfo();
     }
 
+    /// Key to compare with the one shown on the other device while pairing
+    Q_SCRIPTABLE QString verificationKey() {
+        return DeviceDbusInterface::verificationKey();
+    }
+
     QStringList loadedPlugins();
 
     Q_SCRIPTABLE bool isPluginLoaded(const QString& pluginId);

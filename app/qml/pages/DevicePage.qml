@@ -110,6 +110,19 @@ Page {
                     wrapMode: Text.Wrap
                 }
 
+                Label {
+                    // Read again each time a pairing starts: the key is
+                    // different for every attempt
+                    property string key: parent.visible && _device
+                                         ? _device.verificationKey() : ""
+                    visible: key.length > 0
+                    color: Theme.highlightColor
+                    font.pixelSize: Theme.fontSizeLarge
+                    text: i18n("Key: %1", key)
+                    width: parent.width
+                    wrapMode: Text.Wrap
+                }
+
                 Row {
                     id: acceptRejectBtns
                     width: parent.width
@@ -149,6 +162,19 @@ Page {
                 Label {
                     color: Theme.highlightColor
                     text: i18n("Waiting for accepted pairing ...")
+                    width: parent.width
+                    wrapMode: Text.Wrap
+                }
+
+                Label {
+                    // Read again each time a pairing starts: the key is
+                    // different for every attempt
+                    property string key: parent.visible && _device
+                                         ? _device.verificationKey() : ""
+                    visible: key.length > 0
+                    color: Theme.highlightColor
+                    font.pixelSize: Theme.fontSizeLarge
+                    text: i18n("Key: %1", key)
                     width: parent.width
                     wrapMode: Text.Wrap
                 }

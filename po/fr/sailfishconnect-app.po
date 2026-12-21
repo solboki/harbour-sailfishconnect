@@ -220,6 +220,11 @@ msgstr ""
 msgid "KDE Connect client for Sailfish OS"
 msgstr "client KDE Connect pour Sailfish OS"
 
+#: app/qml/pages/DevicePage.qml:121 app/qml/pages/DevicePage.qml:176
+#, kde-format
+msgid "Key: %1"
+msgstr "Clé : %1"
+
 #: app/qml/pages/KeyboardPage.qml:106
 #, kde-format
 msgid "Keyboard"
