@@ -17,10 +17,13 @@
 
 #include "contactsmanager.h"
 
+#include <QElapsedTimer>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLoggingCategory>
-#include <QSqlError>
-#include <QSqlQuery>
-#include <QSqlDatabase>
+#include <QProcess>
+#include <QSet>
 
 #include "vcardbuilder.h"
 
@@ -28,122 +31,141 @@ namespace SailfishConnect {
 
 static Q_LOGGING_CATEGORY(logger, "kdeconnect.contactsmanager");
 
-static QString QTCONTACTS_SQLITE_STORE = QStringLiteral(
-    "/home/nemo/.local/share/system/Contacts/qtcontacts-sqlite/contacts.db");
-
 namespace {
 
+// How long a reading of the contacts is reused: a synchronisation asks for
+// them several times in a row.
+const int cacheLifetimeMsec = 30 * 1000;
+const int helperTimeoutMsec = 15 * 1000;
+
+struct Contact {
+    QString id;
+    QDateTime modified;
+    QString displayLabel;
+    QString firstName;
+    QString lastName;
+    QStringList phoneNumbers;
+};
+
+/// Digits that identify a phone number whatever the way it is written:
+/// "+33 6 12 34 56 78" and "0612345678" both end with "612345678".
+QString significantDigits(const QString& phoneNumber)
+{
+    QString digits;
+    for (const QChar& c : phoneNumber) {
+        if (c.isDigit()) {
+            digits.append(c);
+        }
+    }
+    return digits.right(9);
+}
+
+/// Reads the contacts through the helper program, the only part of the
+/// package allowed to open the contacts database.
 class SailfishOsContactsManager : public ContactsManager {
 public:
-    SailfishOsContactsManager();
-
     QMap<QString, QDateTime> getLastModifiedTimes() override;
     QMap<QString, QString> exportVCards(const QStringList& requestedIds, const QString& deviceId) override;
     QString lookUpName(const QString& phoneNumber) override;
 
 private:
-    QSqlDatabase m_db;
+    const QList<Contact>& contacts();
+
+    QList<Contact> m_contacts;
+    QElapsedTimer m_readTime;
 };
-    
-SailfishOsContactsManager::SailfishOsContactsManager()
+
+const QList<Contact>& SailfishOsContactsManager::contacts()
 {
-    m_db = QSqlDatabase::addDatabase(
-        QStringLiteral("QSQLITE"),
-        QStringLiteral("QTCONTACTS_SQLITE_STORE"));
-    if (!m_db.isValid()) {
-        qCCritical(logger) << "QSQLITE database driver is not available.";
-        return;
+    if (m_readTime.isValid() && m_readTime.elapsed() < cacheLifetimeMsec) {
+        return m_contacts;
     }
 
-    m_db.setDatabaseName(QTCONTACTS_SQLITE_STORE);
-    if (!m_db.open()) {
-        qCCritical(logger) << "Cannot open contacts database"
-                           << QTCONTACTS_SQLITE_STORE
-                           << ":" << m_db.lastError().text();
-        return;
+    // Tests can point to another database; the helper only accepts that when
+    // it runs without its extra group.
+    QStringList arguments;
+    const QString testDatabase = QString::fromLocal8Bit(qgetenv("SAILFISHCONNECT_CONTACTS_DB"));
+    if (!testDatabase.isEmpty()) {
+        arguments.append(testDatabase);
     }
+
+    QProcess helper;
+    helper.setProcessChannelMode(QProcess::ForwardedErrorChannel);
+    helper.start(QStringLiteral(CONTACTS_HELPER_PATH), arguments, QIODevice::ReadOnly);
+    if (!helper.waitForFinished(helperTimeoutMsec) || helper.exitStatus() != QProcess::NormalExit || helper.exitCode() != 0) {
+        qCWarning(logger) << "Cannot read the contacts:" << helper.errorString();
+        helper.kill();
+        helper.waitForFinished(1000);
+        // Keep what was read before, and try again next time
+        return m_contacts;
+    }
+
+    QList<Contact> result;
+    const QList<QByteArray> lines = helper.readAllStandardOutput().split('\n');
+    for (const QByteArray& line : lines) {
+        const QJsonObject object = QJsonDocument::fromJson(line).object();
+        if (object.isEmpty()) {
+            continue;
+        }
+        Contact contact;
+        contact.id = QString::number(qint64(object.value(QStringLiteral("id")).toDouble()));
+        contact.modified = QDateTime::fromString(object.value(QStringLiteral("modified")).toString(), Qt::ISODate);
+        // simplified(): a line break would end the vCard property
+        contact.displayLabel = object.value(QStringLiteral("label")).toString().simplified();
+        contact.firstName = object.value(QStringLiteral("first")).toString().simplified();
+        contact.lastName = object.value(QStringLiteral("last")).toString().simplified();
+        const QJsonArray phones = object.value(QStringLiteral("phones")).toArray();
+        for (const QJsonValue& phone : phones) {
+            contact.phoneNumbers.append(phone.toString().simplified());
+        }
+        if (contact.displayLabel.isEmpty()) {
+            contact.displayLabel = (contact.firstName + QLatin1Char(' ') + contact.lastName).trimmed();
+        }
+        // A contact without name nor number is of no use to the other device
+        if (!contact.displayLabel.isEmpty() || !contact.phoneNumbers.isEmpty()) {
+            result.append(contact);
+        }
+    }
+
+    m_contacts = result;
+    m_readTime.start();
+    return m_contacts;
 }
 
 QMap<QString, QDateTime> SailfishOsContactsManager::getLastModifiedTimes()
 {
     QMap<QString, QDateTime> result;
-
-    QSqlQuery timeStampQuery(m_db);
-    if (!timeStampQuery.exec(
-            QStringLiteral("SELECT contactId, modified FROM Contacts"))) {
-        qCCritical(logger) << "Getting modified timestamps failed:"
-                           << timeStampQuery.lastError().text();
-        return result;
+    for (const Contact& contact : contacts()) {
+        result.insert(contact.id, contact.modified);
     }
-
-    while (timeStampQuery.next()) {
-        QString id = QString::number(timeStampQuery.value(0).toInt());
-        QDateTime modified = timeStampQuery.value(1).toDateTime();
-        result.insert(id, modified);
-    }
-
     return result;
 }
 
 QMap<QString, QString> SailfishOsContactsManager::exportVCards(const QStringList& ids, const QString& deviceId)
 {
     QMap<QString, QString> result;
-    QSet<QString> requestedIds = ids.toSet();
+    const QSet<QString> requestedIds = ids.toSet();
 
-    QSqlQuery phoneNumbersQuery(m_db);
-    if (!phoneNumbersQuery.exec(QStringLiteral(
-            "SELECT DISTINCT contactId, phoneNumber FROM PhoneNumbers"))) {
-        qCCritical(logger) << "Getting phone numbers failed:"
-                           << phoneNumbersQuery.lastError().text();
-        return {};
-    }
-
-    QMap<QString, QStringList> phoneNumbers;
-    while (phoneNumbersQuery.next()) {
-        QString id = QString::number(phoneNumbersQuery.value(0).toInt());
-        QString phoneNumber = phoneNumbersQuery.value(1).toString();
-        if (phoneNumbers.contains(id)) {
-            phoneNumbers[id].append(phoneNumber);
-        } else {
-            phoneNumbers.insert(id, { phoneNumber });
-        }
-    }
-
-    QSqlQuery dataQuery(m_db);
-    if (!dataQuery.exec(QStringLiteral(
-            "SELECT contactId, modified, displayLabel, firstName, lastName"
-            " FROM Contacts"))) {
-        qCCritical(logger) << "Getting contact details failed:"
-                           << dataQuery.lastError().text();
-        return {};
-    }
-
-    while (dataQuery.next()) {
-        QString id = QString::number(dataQuery.value(0).toInt());
-        if (!requestedIds.contains(id))
+    for (const Contact& contact : contacts()) {
+        if (!requestedIds.contains(contact.id))
             continue;
 
-        QDateTime modified = dataQuery.value(1).toDateTime();
-        QString displayLabel = dataQuery.value(2).toString();
-        QString firstName = dataQuery.value(3).toString();
-        QString lastName = dataQuery.value(4).toString();
-
         VCardBuilder vcf;
-        vcf.addRawProperty(QStringLiteral("FN"), displayLabel);
-        for (auto& tel : phoneNumbers.value(id)) {
+        vcf.addRawProperty(QStringLiteral("FN"), contact.displayLabel);
+        for (const QString& tel : contact.phoneNumbers) {
             vcf.addRawProperty(QStringLiteral("TEL;TYPE=home"), tel);
         }
         vcf.addRawProperty(
             QStringLiteral("N"),
-            QStringLiteral("%1;%2;;;").arg(lastName, firstName));
+            QStringLiteral("%1;%2;;;").arg(contact.lastName, contact.firstName));
         vcf.addRawProperty(
             QStringLiteral("X-KDECONNECT-ID-DEV-") + deviceId,
-            id);
+            contact.id);
         vcf.addRawProperty(
             QStringLiteral("X-KDECONNECT-TIMESTAMP"),
-            QString::number(modified.toMSecsSinceEpoch()));
+            QString::number(contact.modified.isValid() ? contact.modified.toMSecsSinceEpoch() : 0));
 
-        result.insert(id, vcf.result());
+        result.insert(contact.id, vcf.result());
     }
 
     return result;
@@ -151,25 +173,19 @@ QMap<QString, QString> SailfishOsContactsManager::exportVCards(const QStringList
 
 QString SailfishOsContactsManager::lookUpName(const QString& phoneNumber)
 {
-    QSqlQuery dataQuery(m_db);
-    dataQuery.prepare(QStringLiteral(
-        "SELECT displayLabel FROM Contacts"
-        " JOIN Phonenumbers ON Phonenumbers.contactId == Contacts.contactId"
-        " WHERE Phonenumbers.phoneNumber == ?"));
-    dataQuery.bindValue(0, phoneNumber);
-
-    if (!dataQuery.exec()) {
-        qCCritical(logger) << "Getting contact name failed:"
-                           << dataQuery.lastError().text();
-        return QString();
-    }
-
-    if (dataQuery.next()) {
-        return dataQuery.value(0).toString();
-    } else {
-        qCInfo(logger) << "Getting contact name failed: no entry found";
+    const QString wanted = significantDigits(phoneNumber);
+    if (wanted.isEmpty()) {
         return phoneNumber;
     }
+
+    for (const Contact& contact : contacts()) {
+        for (const QString& number : contact.phoneNumbers) {
+            if (significantDigits(number) == wanted && !contact.displayLabel.isEmpty()) {
+                return contact.displayLabel;
+            }
+        }
+    }
+    return phoneNumber;
 }
 
 } // namespace 

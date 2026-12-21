@@ -2,7 +2,7 @@ Name:       harbour-sailfishconnect
 
 Summary:    SailfishOS client for KDE-Connect
 Version:    0.8.0
-Release:    0.solboki2
+Release:    0.solboki3
 License:    LICENSE
 URL:        https://github.com/R1tschY/harbour-sailfishconnect
 Source0:    %{name}-%{version}.tar.bz2
@@ -19,6 +19,7 @@ BuildRequires:  pkgconfig(Qt5Quick)
 BuildRequires:  pkgconfig(Qt5Test)
 BuildRequires:  pkgconfig(nemonotifications-qt5)
 BuildRequires:  pkgconfig(keepalive)
+BuildRequires:  pkgconfig(sqlite3)
 BuildRequires:  cmake
 BuildRequires:  ninja
 BuildRequires:  gettext
@@ -102,6 +103,8 @@ desktop-file-install --delete-original       \
 %files
 %defattr(-,root,root,-)
 %{_bindir}
+# The only part allowed to read the contacts database, see contacts-helper/
+%attr(2755, root, privileged) /usr/libexec/%{name}/sailfishconnect-contacts-helper
 %{_datadir}/%{name}/qml
 %{_datadir}/%{name}/locale
 %{_datadir}/%{name}/harbour-sailfishconnect.service

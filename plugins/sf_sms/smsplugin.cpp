@@ -26,7 +26,10 @@
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
 #include <QDir>
+#include <QBuffer>
 #include <QFile>
+#include <QFileInfo>
+#include <QImageReader>
 #include <QLoggingCategory>
 #include <QSqlError>
 #include <QSqlQuery>
@@ -47,7 +50,9 @@ namespace {
 const QString packetTypeSmsRequest = QStringLiteral("kdeconnect.sms.request");
 const QString packetTypeSmsRequestConversations = QStringLiteral("kdeconnect.sms.request_conversations");
 const QString packetTypeSmsRequestConversation = QStringLiteral("kdeconnect.sms.request_conversation");
+const QString packetTypeSmsRequestAttachment = QStringLiteral("kdeconnect.sms.request_attachment");
 const QString packetTypeSmsMessages = QStringLiteral("kdeconnect.sms.messages");
+const QString packetTypeSmsAttachmentFile = QStringLiteral("kdeconnect.sms.attachment_file");
 
 // commhistory: events of type 2 are SMS, 6 are MMS; direction 1 is inbound
 const int directionInbound = 1;
@@ -58,13 +63,14 @@ const int messageTypeSent = 2;
 const int eventTextMessage = 1;
 
 const int maxMessagesPerPacket = 2000;
+const int thumbnailSize = 320;
 
 const QString defaultAccount = QStringLiteral("/org/freedesktop/Telepathy/Account/ring/tel/ril_0");
 
 // Columns every query selecting messages has to return, for readMessages()
 const QString messageColumns = QStringLiteral(
     "e.id, e.groupId, e.remoteUid, g.remoteUids, e.freeText, e.subject, "
-    "e.startTime, e.direction, e.isRead");
+    "e.startTime, e.direction, e.isRead, e.hasMessageParts");
 
 const QString messageFilter = QStringLiteral(
     "e.type IN (2, 6) AND COALESCE(e.isDeleted, 0) = 0 AND COALESCE(e.isDraft, 0) = 0");
@@ -72,6 +78,41 @@ const QString messageFilter = QStringLiteral(
 QString databasePath()
 {
     return QDir::homePath() + QStringLiteral("/.local/share/commhistory/commhistory.db");
+}
+
+/// Name the other device stores an attachment under: unique, and free of
+/// anything that could lead it out of its folder
+QString attachmentName(qint64 partId, const QString &path)
+{
+    QString name = QFileInfo(path).fileName();
+    for (QChar &c : name) {
+        if (!c.isLetterOrNumber() && c != QLatin1Char('.') && c != QLatin1Char('-') && c != QLatin1Char('_')) {
+            c = QLatin1Char('_');
+        }
+    }
+    return QStringLiteral("mms-%1-%2").arg(partId).arg(name);
+}
+
+/// Small JPEG preview of a picture, base64 encoded, empty for anything else
+QString thumbnail(const QString &path)
+{
+    QImageReader reader(path);
+    reader.setAutoTransform(true);
+    const QSize size = reader.size();
+    if (!size.isValid()) {
+        return QString();
+    }
+    // Scaling while decoding keeps a multi-megapixel photo from being loaded whole
+    reader.setScaledSize(size.scaled(thumbnailSize, thumbnailSize, Qt::KeepAspectRatio).boundedTo(size));
+    const QImage image = reader.read();
+    if (image.isNull()) {
+        return QString();
+    }
+    QByteArray data;
+    QBuffer buffer(&data);
+    buffer.open(QIODevice::WriteOnly);
+    image.save(&buffer, "JPEG", 75);
+    return QString::fromLatin1(data.toBase64());
 }
 
 QString cleanNumber(const QString &number)
@@ -163,7 +204,7 @@ QVariantList SmsPlugin::readMessages(QSqlQuery &query)
             addresses.append(QVariantMap{{QStringLiteral("address"), address}});
         }
 
-        // MMS: only the text is given, with the subject when there is one
+        // MMS: the text, with the subject when there is one; the files come as attachments
         QString body = query.value(4).toString();
         const QString subject = query.value(5).toString();
         if (!subject.isEmpty()) {
@@ -180,11 +221,77 @@ QVariantList SmsPlugin::readMessages(QSqlQuery &query)
         message.insert(QStringLiteral("type"), query.value(7).toInt() == directionInbound ? messageTypeInbox : messageTypeSent);
         message.insert(QStringLiteral("read"), query.value(8).toInt() != 0 ? 1 : 0);
         message.insert(QStringLiteral("event"), eventTextMessage);
+        if (query.value(9).toInt() != 0) {
+            const QVariantList attachments = readAttachments(id);
+            if (!attachments.isEmpty()) {
+                message.insert(QStringLiteral("attachments"), attachments);
+            }
+        }
         messages.append(message);
 
         m_lastEventId = qMax(m_lastEventId, id);
     }
     return messages;
+}
+
+/// Files of an MMS, without its text (already in the message) nor its layout
+QVariantList SmsPlugin::readAttachments(qint64 eventId)
+{
+    QVariantList attachments;
+    QSqlQuery query(m_database);
+    query.prepare(QStringLiteral("SELECT id, contentType, path FROM MessageParts WHERE eventId = :event ORDER BY id"));
+    query.bindValue(QStringLiteral(":event"), eventId);
+    if (!query.exec()) {
+        qCWarning(logger) << "Cannot read the attachments:" << query.lastError().text();
+        return attachments;
+    }
+    while (query.next()) {
+        const QString mimeType = query.value(1).toString().section(QLatin1Char(';'), 0, 0).trimmed().toLower();
+        const QString path = query.value(2).toString();
+        if (mimeType == QLatin1String("text/plain") || mimeType.startsWith(QLatin1String("application/smil")) || !QFile::exists(path)) {
+            continue;
+        }
+        const qint64 partId = query.value(0).toLongLong();
+        QVariantMap attachment;
+        attachment.insert(QStringLiteral("part_id"), partId);
+        attachment.insert(QStringLiteral("mime_type"), mimeType);
+        attachment.insert(QStringLiteral("unique_identifier"), attachmentName(partId, path));
+        attachment.insert(QStringLiteral("encoded_thumbnail"), mimeType.startsWith(QLatin1String("image/")) ? thumbnail(path) : QString());
+        attachments.append(attachment);
+    }
+    return attachments;
+}
+
+/// Sends the file of an attachment the other device has seen in a message
+void SmsPlugin::sendAttachment(const NetworkPacket &np)
+{
+    if (!ensureDatabase()) {
+        return;
+    }
+
+    // The file is looked up from the identifier of the part: the other device never names a path
+    QSqlQuery query(m_database);
+    query.prepare(QStringLiteral(
+        "SELECT p.id, p.path FROM MessageParts p JOIN Events e ON e.id = p.eventId WHERE p.id = :part AND e.type = 6"));
+    query.bindValue(QStringLiteral(":part"), np.get<qint64>(QStringLiteral("part_id"), -1));
+    if (!query.exec() || !query.next()) {
+        qCWarning(logger) << "Unknown attachment requested";
+        return;
+    }
+    const qint64 partId = query.value(0).toLongLong();
+    const QString path = query.value(1).toString();
+
+    const QFileInfo info(path);
+    if (!info.isFile() || !info.isReadable()) {
+        qCWarning(logger) << "The file of the attachment is gone";
+        return;
+    }
+
+    NetworkPacket packet(packetTypeSmsAttachmentFile);
+    packet.set(QStringLiteral("filename"), attachmentName(partId, path));
+    // Left closed: the upload opens it
+    packet.setPayload(QSharedPointer<QFile>(new QFile(path)), info.size());
+    sendPacket(packet);
 }
 
 void SmsPlugin::sendMessages(const QVariantList &messages)
@@ -368,6 +475,8 @@ void SmsPlugin::receivePacket(const NetworkPacket &np)
         sendConversations();
     } else if (np.type() == packetTypeSmsRequestConversation) {
         sendConversation(np);
+    } else if (np.type() == packetTypeSmsRequestAttachment) {
+        sendAttachment(np);
     }
 }
 

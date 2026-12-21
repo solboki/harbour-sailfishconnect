@@ -18,3 +18,7 @@ PUBLIC
 PRIVATE
   KF5::I18n
 )
+target_compile_definitions(sailfishconnectpluginscommon
+PRIVATE
+  CONTACTS_HELPER_PATH="${CONTACTS_HELPER_DIR}/sailfishconnect-contacts-helper"
+)

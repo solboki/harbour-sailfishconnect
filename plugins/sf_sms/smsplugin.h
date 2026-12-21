@@ -51,6 +51,8 @@ private:
     void sendNewMessages();
     void sendMessages(const QVariantList &messages);
     QVariantList readMessages(QSqlQuery &query);
+    QVariantList readAttachments(qint64 eventId);
+    void sendAttachment(const NetworkPacket &np);
     qint64 lastEventId();
 
     void sendSms(const NetworkPacket &np);

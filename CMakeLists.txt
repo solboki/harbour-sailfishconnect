@@ -125,6 +125,9 @@ remove_definitions(
 set(PACKAGE_NAME harbour-sailfishconnect)
 
 add_subdirectory(app)
+# Reads the contacts for the plugins, see contacts-helper/CMakeLists.txt
+set(CONTACTS_HELPER_DIR "${CMAKE_INSTALL_PREFIX}/libexec/harbour-sailfishconnect")
+add_subdirectory(contacts-helper)
 add_subdirectory(pluginscommon)
 add_subdirectory(plugins)
 #add_subdirectory(tests)

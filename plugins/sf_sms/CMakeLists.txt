@@ -10,5 +10,6 @@ PRIVATE
     kdeconnectcore
     KF5::I18n
     Qt5::Sql
+    Qt5::Gui
     Qt5::DBus
 )
