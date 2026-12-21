@@ -1,0 +1,27 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Email": "solboki@solodki.fr",
+                "Name": "Boris Solodki"
+            }
+        ],
+        "Description": "Read and send SMS of this phone from the other device",
+        "EnabledByDefault": true,
+        "Id": "sailfishconnect_sms",
+        "License": "GPLv3",
+        "Name": "SMS",
+        "ServiceTypes": [
+            "KdeConnect/Plugin"
+        ],
+        "Version": "0.1"
+    },
+    "X-KdeConnect-OutgoingPacketType": [
+        "kdeconnect.sms.messages"
+    ],
+    "X-KdeConnect-SupportedPacketType": [
+        "kdeconnect.sms.request",
+        "kdeconnect.sms.request_conversations",
+        "kdeconnect.sms.request_conversation"
+    ]
+}
