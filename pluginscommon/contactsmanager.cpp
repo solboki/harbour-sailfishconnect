@@ -124,7 +124,7 @@ const QList<Contact>& SailfishOsContactsManager::contacts()
             contact.phoneNumbers.append(phone.toString().simplified());
         }
         if (contact.displayLabel.isEmpty()) {
-            contact.displayLabel = (contact.firstName + QLatin1Char(' ') + contact.lastName).trimmed();
+            contact.displayLabel = QString(contact.firstName + QLatin1Char(' ') + contact.lastName).trimmed();
         }
         // A contact without name nor number is of no use to the other device
         if (!contact.displayLabel.isEmpty() || !contact.phoneNumbers.isEmpty()) {
