@@ -97,6 +97,8 @@ QString attachmentName(qint64 partId, const QString &path)
 QString thumbnail(const QString &path)
 {
     QImageReader reader(path);
+    // Received pictures are not always what their extension says
+    reader.setDecideFormatFromContent(true);
     reader.setAutoTransform(true);
     const QSize size = reader.size();
     if (!size.isValid()) {
