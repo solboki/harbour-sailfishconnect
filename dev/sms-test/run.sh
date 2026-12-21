@@ -13,6 +13,10 @@ PEER_ID=fa4efa4efa4efa4efa4efa4efa4efa4e
 rm -rf "$WORK"; mkdir -p "$WORK/config/harbour-sailfishconnect"
 printf '[General]\nname=sms-test\n' > "$WORK/config/harbour-sailfishconnect/config"
 export XDG_CONFIG_HOME=$WORK/config XDG_CACHE_HOME=$WORK/cache XDG_DATA_HOME=$WORK/data
+# Made-up contacts: the real ones can only be read by the installed helper
+python3 "$T/make_contacts.py" "$WORK/contacts.db"
+export SAILFISHCONNECT_CONTACTS_DB=$WORK/contacts.db
+export SAILFISHCONNECT_CONTACTS_HELPER=$ROOT/usr/libexec/harbour-sailfishconnect/sailfishconnect-contacts-helper
 python3 "$T/stub_telepathy.py" "$WORK/sent.log" & STUB=$!
 "$ROOT/usr/bin/harbour-sailfishconnect" --daemon > "$WORK/app.log" 2>&1 & APP=$!
 sleep 7

@@ -81,8 +81,13 @@ const QList<Contact>& SailfishOsContactsManager::contacts()
         return m_contacts;
     }
 
-    // Tests can point to another database; the helper only accepts that when
-    // it runs without its extra group.
+    // Tests can point to a helper that is not installed and to another
+    // database; the helper only accepts the latter when it runs without its
+    // extra group.
+    QString program = QString::fromLocal8Bit(qgetenv("SAILFISHCONNECT_CONTACTS_HELPER"));
+    if (program.isEmpty()) {
+        program = QStringLiteral(CONTACTS_HELPER_PATH);
+    }
     QStringList arguments;
     const QString testDatabase = QString::fromLocal8Bit(qgetenv("SAILFISHCONNECT_CONTACTS_DB"));
     if (!testDatabase.isEmpty()) {
@@ -91,7 +96,7 @@ const QList<Contact>& SailfishOsContactsManager::contacts()
 
     QProcess helper;
     helper.setProcessChannelMode(QProcess::ForwardedErrorChannel);
-    helper.start(QStringLiteral(CONTACTS_HELPER_PATH), arguments, QIODevice::ReadOnly);
+    helper.start(program, arguments, QIODevice::ReadOnly);
     if (!helper.waitForFinished(helperTimeoutMsec) || helper.exitStatus() != QProcess::NormalExit || helper.exitCode() != 0) {
         qCWarning(logger) << "Cannot read the contacts:" << helper.errorString();
         helper.kill();
