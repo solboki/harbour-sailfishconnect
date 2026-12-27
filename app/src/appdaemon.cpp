@@ -53,6 +53,14 @@ AppDaemon::AppDaemon(QObject *parent)
             this, &AppDaemon::onDeviceVisibilityChanged);
     connect(this, &Daemon::deviceAdded,
             this, &AppDaemon::onDeviceAdded);
+
+    // The identity is only announced at start and on network changes: a
+    // device that was not ready at that moment would stay unreachable.
+    // The timer does not wake the phone up from suspend.
+    m_reannounceTimer.setInterval(60 * 1000);
+    connect(&m_reannounceTimer, &QTimer::timeout,
+            this, &AppDaemon::reannounce);
+    m_reannounceTimer.start();
 }
 
 void AppDaemon::askPairingConfirmation(Device *device)
@@ -147,6 +155,30 @@ void AppDaemon::onDeviceVisibilityChanged()
     m_backgroundActivity.setState(
         connectedDevices.size()
         ? BackgroundActivity::Waiting : BackgroundActivity::Stopped);
+}
+
+void AppDaemon::reannounce()
+{
+    int missing = 0;
+    int reachable = 0;
+    for (Device* device : devicesList()) {
+        if (!device->isPaired())
+            continue;
+        if (device->isReachable())
+            ++reachable;
+        else
+            ++missing;
+    }
+
+    // An announce makes the connected devices open a new connection too:
+    // announce every minute while nothing is connected, and only every ten
+    // minutes when one paired device is missing among others.
+    ++m_reannounceTicks;
+    if (missing == 0 || (reachable > 0 && m_reannounceTicks < 10))
+        return;
+
+    m_reannounceTicks = 0;
+    forceOnNetworkChange();
 }
 
 void AppDaemon::onWakeUp()

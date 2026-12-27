@@ -22,6 +22,7 @@
 
 #include <QEventLoopLocker>
 #include <QSet>
+#include <QTimer>
 #include <backgroundactivity.h>
 
 class QQmlEngine;
@@ -59,6 +60,8 @@ private:
     QEventLoopLocker m_eventLoopLock;
     
     BackgroundActivity m_backgroundActivity;
+    QTimer m_reannounceTimer;
+    int m_reannounceTicks = 0;
 
     QQmlEngine* m_qmlEngine = nullptr;
     JobManager* m_jobmanager = nullptr;
@@ -66,6 +69,7 @@ private:
 
     void onDeviceVisibilityChanged();
     void onWakeUp();
+    void reannounce();
     void onDeviceAdded(const QString& deviceId);
     void onPairingError(const QString& deviceId, const QString& error);
 

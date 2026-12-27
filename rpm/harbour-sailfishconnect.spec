@@ -2,7 +2,7 @@ Name:       harbour-sailfishconnect
 
 Summary:    SailfishOS client for KDE-Connect
 Version:    0.8.0
-Release:    0.solboki4
+Release:    0.solboki5
 License:    LICENSE
 URL:        https://github.com/R1tschY/harbour-sailfishconnect
 Source0:    %{name}-%{version}.tar.bz2
