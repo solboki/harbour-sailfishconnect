@@ -1,10 +1,11 @@
 # Minimal KDE Connect protocol 8 peer for the clipboard test: connects to a
 # Sailfish Connect instance on this machine, optionally pairs, then prints the
 # length and a fingerprint of every clipboard text received during <seconds>.
-# With <send at> and <text>, it also sends that text as its own clipboard.
+# With <trigger file> and <text>, it also sends that text as its own clipboard
+# as soon as the trigger file exists.
 import hashlib, json, os, socket, ssl, subprocess, sys, time
 work, target_id, pair, seconds = sys.argv[1], sys.argv[2], sys.argv[3] == 'pair', float(sys.argv[4])
-send_at, send_text = (float(sys.argv[5]), sys.argv[6]) if len(sys.argv) > 6 else (None, None)
+trigger, send_text = (sys.argv[5], sys.argv[6]) if len(sys.argv) > 6 else (None, None)
 my_id = 'fa4e' * 8
 key, crt = work + '/peer.key', work + '/peer.crt'
 if not os.path.exists(crt):
@@ -62,10 +63,10 @@ start = time.time()
 print('listening')
 sys.stdout.flush()
 while time.time() - start < seconds:
-    if send_at is not None and time.time() - start >= send_at:
+    if trigger is not None and os.path.exists(trigger):
         tls.sendall(packet('kdeconnect.clipboard', {'content': send_text}))
         print('%4.1f sent own clipboard' % (time.time() - start))
-        send_at = None
+        trigger = None
     p = read(0.5)
     if p is None:
         continue

@@ -47,13 +47,14 @@ echo "== switch on"
 CONFFILE=$CONF/harbour-sailfishconnect.conf
 printf '[UI]\nautoSendClipboard=true\n' >> "$CONFFILE"
 start_app
-python3 "$T/clip_peer.py" "$WORK" "$ID" nopair 22 12 "$FROM_PEER" > "$WORK/peer-on.log" 2>&1 & PEER=$!
+python3 "$T/clip_peer.py" "$WORK" "$ID" nopair 40 "$WORK/send-now" "$FROM_PEER" > "$WORK/peer-on.log" 2>&1 & PEER=$!
 sleep 4
-copied "$ACCENTS"; sleep 1      # expected
-copied "$ACCENTS"; sleep 1      # same text again: ignored
-copied "$LONG"; sleep 1         # expected
-copied ""; sleep 6              # empty: ignored; the peer sends its own text at 12 s
-copied "$FROM_PEER"; sleep 2    # echo of the text just received: ignored
+copied "$ACCENTS"; sleep 3      # expected
+copied "$ACCENTS"; sleep 3      # same text again: ignored
+copied "$LONG"; sleep 5         # expected
+copied ""; sleep 3              # empty: ignored
+touch "$WORK/send-now"; sleep 4 # the peer sends its own text
+copied "$FROM_PEER"; sleep 3    # echo of the text just received: ignored
 copied "$LAST"                  # expected
 wait $PEER; cat "$WORK/peer-on.log"
 echo "expected, in this order: length=${#ACCENTS} sha=$(sha "$ACCENTS"), length=${#LONG} sha=$(sha "$LONG"), length=${#LAST} sha=$(sha "$LAST")"
