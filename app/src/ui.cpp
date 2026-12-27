@@ -208,7 +208,7 @@ void UI::clipboardTextCopied(const QString& text)
             continue;
 
         KdeConnectPlugin* plugin =
-            device->plugin(QStringLiteral("sailfishconnect_clipboard"));
+            device->plugin(QStringLiteral("Clipboard"));
         if (plugin == nullptr)
             continue;
 
