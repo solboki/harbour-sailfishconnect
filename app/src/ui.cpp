@@ -31,6 +31,8 @@
 #include <sailfishapp.h>
 
 #include "appdaemon.h"
+#include <device.h>
+#include <kdeconnectplugin.h>
 #include "dbus/kdeconnect.h"
 #include "../../plugins/sf_mprisremote/albumartcache.h"
 #include "sailfishconnect-config.h"
@@ -57,6 +59,8 @@ UI::UI(bool daemonMode, QObject *parent)
     , m_daemonMode(daemonMode)
 {
     m_settings.beginGroup(QStringLiteral("UI"));
+    m_autoSendClipboard =
+        m_settings.value(QStringLiteral("autoSendClipboard"), false).toBool();
 
     auto sessionBus = QDBusConnection::sessionBus();
     if (!sessionBus.registerObject(
@@ -175,6 +179,41 @@ void UI::raise()
             << "Daemon raise call failed:"
             << reply.error().name() << "/"
             << reply.error().message();
+    }
+}
+
+bool UI::autoSendClipboard()
+{
+    return m_autoSendClipboard;
+}
+
+void UI::setAutoSendClipboard(bool value)
+{
+    if (value == m_autoSendClipboard)
+        return;
+
+    m_autoSendClipboard = value;
+    m_settings.setValue(QStringLiteral("autoSendClipboard"), value);
+    emit autoSendClipboardChanged();
+}
+
+void UI::clipboardTextCopied(const QString& text)
+{
+    // never log the text: it may be a password
+    if (!m_autoSendClipboard || text.isEmpty() || !m_daemon)
+        return;
+
+    for (Device* device : m_daemon->devicesList()) {
+        if (!device->isPaired() || !device->isReachable())
+            continue;
+
+        KdeConnectPlugin* plugin =
+            device->plugin(QStringLiteral("sailfishconnect_clipboard"));
+        if (plugin == nullptr)
+            continue;
+
+        QMetaObject::invokeMethod(
+            plugin, "pushText", Qt::DirectConnection, Q_ARG(QString, text));
     }
 }
 

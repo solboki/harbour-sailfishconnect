@@ -50,6 +50,12 @@ class UI : public QObject {
                 WRITE setRunInBackground
                     NOTIFY runInBackgroundChanged)
 
+    Q_PROPERTY(
+        bool autoSendClipboard
+            READ autoSendClipboard
+                WRITE setAutoSendClipboard
+                    NOTIFY autoSendClipboardChanged)
+
 public:
     static const QString DBUS_INTERFACE_NAME;
     static const QString DBUS_PATH;
@@ -65,10 +71,14 @@ public:
     bool runInBackground();
     void setRunInBackground(bool value);
 
+    bool autoSendClipboard();
+    void setAutoSendClipboard(bool value);
+
     static QVariant openDevicePageDbusAction(const QString& deviceId);
 
 signals:
     void runInBackgroundChanged();
+    void autoSendClipboardChanged();
     Q_SCRIPTABLE void openingDevicePage(const QString& deviceId);
 
 public slots:
@@ -88,6 +98,15 @@ public slots:
      */
     Q_SCRIPTABLE void openDevicePage(const QString& deviceId);
 
+    /**
+     * @brief send a text copied on the phone to the paired devices
+     *
+     * Called by the home screen patch each time the clipboard changes. Does
+     * nothing unless the automatic sending is switched on in the settings.
+     * @param text content of the clipboard
+     */
+    Q_SCRIPTABLE void clipboardTextCopied(const QString& text);
+
 private slots:
     void onRegisteredService();
     void onUnregisteredService();
@@ -100,6 +119,7 @@ private:
 
     QSettings m_settings;
     bool m_runInBackground = false;
+    bool m_autoSendClipboard = false;
     bool m_daemonMode;
 
     bool eventFilter(QObject* watched, QEvent* event) override;

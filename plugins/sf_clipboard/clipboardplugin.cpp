@@ -62,6 +62,21 @@ void ClipboardPlugin::pushClipboard()
     sendPacket(np);
 }
 
+void ClipboardPlugin::pushText(const QString& text)
+{
+    if (text.isEmpty() || text == m_currentContent) {
+        return;
+    }
+
+    m_updateTimestamp = QDateTime::currentDateTime().toMSecsSinceEpoch();
+    m_currentContent = text;
+
+    NetworkPacket np(PACKET_TYPE_CLIPBOARD, {
+        {QStringLiteral("content"), m_currentContent},
+    });
+    sendPacket(np);
+}
+
 QString ClipboardPlugin::dbusPath() const
 {
     return QStringLiteral("/modules/kdeconnect/devices/%1/sailfishconnect_clipboard")

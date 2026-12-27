@@ -1,0 +1,27 @@
+--- a/usr/share/lipstick-jolla-home-qt5/compositor.qml
++++ b/usr/share/lipstick-jolla-home-qt5/compositor.qml
+@@ -39,6 +39,24 @@
+ 
+     color: wallpaper.exposed && !incomingAlarm ? "transparent" : "black"
+ 
++    // Sailfish Connect: hand every copied text over to the application, which
++    // sends it to the paired devices when its setting allows it.
++    NemoDBus.DBusInterface {
++        id: sailfishConnectClipboard
++        service: "org.harbour.SailfishConnect"
++        path: "/org/harbour/SailfishConnect/UI"
++        iface: "org.harbour.SailfishConnect.UI"
++    }
++    Connections {
++        target: root.clipboard
++        onDataChanged: {
++            var text = SS.Clipboard.text
++            if (text.length > 0) {
++                sailfishConnectClipboard.call("clipboardTextCopied", [text])
++            }
++        }
++    }
++
+     readonly property Item obscuredWindow: {
+         if (alarmLayerItem.window && alarmLayerItem.window != topmostWindow) {
+             return alarmLayerItem.window

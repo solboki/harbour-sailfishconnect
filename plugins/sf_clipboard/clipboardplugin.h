@@ -39,6 +39,15 @@ public:
     void receivePacket(const NetworkPacket &np) override;
     Q_SCRIPTABLE void pushClipboard();
 
+    /**
+     * @brief send a text that was read from the clipboard by someone else
+     *
+     * Used for the automatic sending: the application cannot read the
+     * clipboard while it is in the background. Empty texts and texts equal
+     * to the last one received or sent are ignored.
+     */
+    Q_INVOKABLE void pushText(const QString& text);
+
 private:
     QClipboard* m_clipboard;
     QString m_currentContent;

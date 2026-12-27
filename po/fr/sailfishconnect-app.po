@@ -499,3 +499,18 @@ msgstr "Vibration au touché"
 #, kde-format
 msgid "Waiting for accepted pairing ..."
 msgstr "En attente d'acceptation de l'appairage..."
+
+#: app/qml/pages/SettingsPage.qml:54
+#, kde-format
+msgid "Send copied text automatically"
+msgstr "Envoyer automatiquement le texte copié"
+
+#: app/qml/pages/SettingsPage.qml:56
+#, kde-format
+msgid ""
+"Every text copied on this phone is sent to the paired devices, copied "
+"passwords included. Needs the home screen patch."
+msgstr ""
+"Tout texte copié sur ce téléphone est envoyé aux appareils associés, y "
+"compris les mots de passe copiés. Nécessite le correctif de l'écran "
+"d'accueil."

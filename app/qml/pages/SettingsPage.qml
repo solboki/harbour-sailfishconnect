@@ -49,6 +49,16 @@ Page {
                 automaticCheck: false
             }
 
+            TextSwitch {
+                id: autoSendClipboard
+                text: i18n("Send copied text automatically")
+                description:
+                    i18n("Every text copied on this phone is sent to the paired devices, copied passwords included. Needs the home screen patch.")
+                checked: ui.autoSendClipboard
+                onClicked: ui.autoSendClipboard = !checked
+                automaticCheck: false
+            }
+
             SectionHeader {
                 text: i18n("Devices from IP address")
             }
